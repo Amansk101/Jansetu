@@ -9,7 +9,8 @@ MOBILE_PATTERN = re.compile(r'^[6-9]\d{9}$')
 
 def clean_indian_mobile(value, required=False):
     """Normalise (+91 / 0 prefixes, spaces, dashes) and validate a mobile number."""
-    digits = re.sub(r'\D', '', value or '')
+    raw = (value or '').strip()
+    digits = re.sub(r'\D', '', raw)
     if len(digits) == 12 and digits.startswith('91'):
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith('0'):
@@ -18,8 +19,10 @@ def clean_indian_mobile(value, required=False):
         if required:
             raise forms.ValidationError(_('Enter your 10-digit mobile number.'))
         return ''
+    if len(digits) != 10:
+        raise forms.ValidationError(_('Mobile number must be exactly 10 digits. You entered %(count)d digits.') % {'count': len(digits)})
     if not MOBILE_PATTERN.match(digits):
-        raise forms.ValidationError(_('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.'))
+        raise forms.ValidationError(_('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.'))
     return digits
 
 class RegisterForm(UserCreationForm):
@@ -37,17 +40,26 @@ class RegisterForm(UserCreationForm):
         mobile = self.fields['mobile']
         mobile.required = True
         mobile.label = _('Mobile number')
-        mobile.help_text = _('10 digits, starting with 6, 7, 8 or 9.')
+        mobile.help_text = _('10 digits starting with 6, 7, 8, or 9 (e.g. 9876543210 or +91 9876543210).')
         mobile.widget = forms.TextInput(attrs={
-            'class': 'form-control', 'placeholder': '98765 43210', 'inputmode': 'numeric',
-            'autocomplete': 'tel', 'maxlength': '17', 'pattern': r'[0-9+\-\s]{10,17}',
+            'class': 'form-control',
+            'id': 'id_mobile',
+            'placeholder': '98765 43210',
+            'inputmode': 'numeric',
+            'autocomplete': 'tel',
+            'maxlength': '15',
+            'pattern': r'(\+91[\-\s]?)?[0]?[6-9]\d{9}',
+            'title': 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9',
         })
         for field in ('password1', 'password2'):
             self.fields[field].widget.attrs['class'] = 'form-control'
         self.fields['password1'].widget.attrs['autocomplete'] = 'new-password'
         self.fields['password2'].widget.attrs['autocomplete'] = 'new-password'
     def clean_mobile(self):
-        return clean_indian_mobile(self.cleaned_data.get('mobile'), required=True)
+        mobile = clean_indian_mobile(self.cleaned_data.get('mobile'), required=True)
+        if User.objects.filter(mobile=mobile).exists():
+            raise forms.ValidationError(_('An account with this mobile number already exists.'))
+        return mobile
     def clean_email(self):
         email = (self.cleaned_data.get('email') or '').strip().lower()
         if User.objects.filter(email__iexact=email).exists():

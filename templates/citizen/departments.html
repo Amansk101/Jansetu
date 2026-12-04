@@ -1,4 +1,7 @@
-{% extends 'base.html' %}{% block title %}Government Departments · JanSutra AI{% endblock %}{% block content %}
+{% extends 'base.html' %}
+{% block title %}Government Services · JanSutra AI{% endblock %}
+{% block page_title %}Government Services{% endblock %}
+{% block content %}
 <main class="app-shell">
   <div class="container-fluid px-lg-5 py-4">
 
@@ -8,8 +11,35 @@
       <p>Choose a department, then the exact service you need. Each service lists the documents you must upload before it reaches the officer.</p>
     </div>
 
+    <!-- Catalogue search + department filter -->
+    <section class="panel mb-4 py-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-lg-7">
+          <div class="input-group">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input type="search" id="serviceSearch" class="form-control" placeholder="Search services — e.g. income certificate, land, pension…" autocomplete="off" aria-label="Search services">
+          </div>
+        </div>
+        <div class="col-lg-3">
+          <select id="deptFilter" class="form-select" aria-label="Filter by department">
+            <option value="">All departments</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-2 text-lg-end">
+          <span class="text-muted small" id="catalogueCount"></span>
+        </div>
+      </div>
+    </section>
+
+    <div id="catalogueEmpty" class="empty-state py-5 d-none">
+      <i class="bi bi-search"></i>
+      <h5 class="mt-2">No matching services</h5>
+      <p class="text-muted small mb-0">Try a different keyword, or clear the search to see every department again.</p>
+    </div>
+
     {% for d in departments %}
-    <section class="panel mb-4">
+    <section class="panel mb-4 catalogue-section" data-dept="{{ d.id }}">
       <div class="panel-head">
         <div>
           <h3><i class="bi {{ d.icon|default:'bi-building' }} me-2 text-primary"></i>{{ d.name }}</h3>
@@ -20,7 +50,7 @@
       <div>
         <div class="row g-2">
           {% for s in d.services.all %}{% if s.active %}
-          <div class="col-md-6 col-xl-4">
+          <div class="col-md-6 col-xl-4 catalogue-item" data-search="{{ s.name|lower }} {{ s.description|default:''|lower }} {{ d.name|lower }}">
             <a class="d-flex align-items-center gap-3 border rounded-3 p-3 text-decoration-none h-100 text-body" href="{% url 'service_detail' s.slug %}">
               <i class="bi {{ s.icon|default:'bi-file-earmark-text' }} fs-4 text-secondary"></i>
               <span class="flex-grow-1">
@@ -40,4 +70,43 @@
 
   </div>
 </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var search = document.getElementById('serviceSearch');
+  var deptFilter = document.getElementById('deptFilter');
+  if (!search || !deptFilter) return;
+  var items = Array.prototype.slice.call(document.querySelectorAll('.catalogue-item'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll('.catalogue-section'));
+  var emptyState = document.getElementById('catalogueEmpty');
+  var counter = document.getElementById('catalogueCount');
+  var total = items.length;
+
+  function apply() {
+    var q = search.value.trim().toLowerCase();
+    var dept = deptFilter.value;
+    var visible = 0;
+    sections.forEach(function (section) {
+      var sectionMatch = !dept || section.dataset.dept === dept;
+      var shown = 0;
+      Array.prototype.slice.call(section.querySelectorAll('.catalogue-item')).forEach(function (item) {
+        var textMatch = !q || (item.dataset.search || '').indexOf(q) !== -1;
+        var show = sectionMatch && textMatch;
+        item.classList.toggle('d-none', !show);
+        if (show) shown++;
+      });
+      section.classList.toggle('d-none', shown === 0);
+      visible += shown;
+    });
+    emptyState.classList.toggle('d-none', visible !== 0);
+    if (counter) counter.textContent = visible + ' of ' + total + ' services';
+  }
+
+  search.addEventListener('input', apply);
+  deptFilter.addEventListener('change', apply);
+  apply();
+})();
+</script>
 {% endblock %}

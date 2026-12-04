@@ -1,12 +1,26 @@
-{% extends 'base.html' %}{% block title %}New Application · JanSutra AI{% endblock %}{% block content %}
+{% extends 'base.html' %}{% block title %}New Application · JanSutra AI{% endblock %}{% block page_title %}New Application{% endblock %}{% block content %}
 <main class="app-shell">
   <div class="container-fluid px-lg-5 py-4" style="max-width:900px">
 
     <div class="page-heading mb-4">
       <a class="backlink" href="{% url 'departments' %}"><i class="bi bi-arrow-left"></i> Back to departments</a>
-      <h1>Submit New Application</h1>
+      <h1>{% if draft %}Resume Draft Application{% else %}Submit New Application{% endif %}</h1>
       <p>Choose the department, then the exact service. The documents you can upload appear automatically — any two of them are mandatory. <span class="text-muted small">A unique Application ID is generated on submission.</span></p>
+      {% if draft %}
+      <div class="callout mt-3">
+        <i class="bi bi-pencil-square" style="color:var(--teal);font-size:1.1rem;flex:none"></i>
+        <div><strong>Editing saved draft.</strong> This is not submitted yet — review the details and upload the required documents, then choose <em>Review &amp; Submit</em>. Nothing is sent to an officer until you submit.</div>
+      </div>
+      {% endif %}
     </div>
+
+    <!-- Progress indicator: reflects how far the citizen has advanced -->
+    <ol class="form-stepper" id="appStepper" aria-label="Application progress">
+      <li class="step active" data-step="1"><span class="step-dot">1</span><span class="step-label">Department</span></li>
+      <li class="step" data-step="2"><span class="step-dot">2</span><span class="step-label">Service</span></li>
+      <li class="step" data-step="3"><span class="step-dot">3</span><span class="step-label">Details</span></li>
+      <li class="step" data-step="4"><span class="step-dot">4</span><span class="step-label">Documents</span></li>
+    </ol>
 
     {% if preselected %}
     <div class="callout mb-4">
@@ -17,6 +31,8 @@
 
     <form id="applicationForm" method="post" action="{% url 'new_application' %}" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
+      <input type="hidden" name="save_draft" id="saveDraftField" value="">
+      {% if draft %}<input type="hidden" name="draft_id" value="{{ draft.pk }}">{% endif %}
       {% for value, label in form.fields.category.choices %}
         <input type="radio" name="category" value="{{ value }}" class="d-none cat-radio" {% if form.category.value == value %}checked{% endif %}>
       {% endfor %}
@@ -91,11 +107,11 @@
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold">Beneficiary Type</label>
-            <input type="text" name="beneficiary_type" class="form-control" placeholder="e.g. BPL household, widow, farmer">
+            <input type="text" name="beneficiary_type" class="form-control" value="{{ draft.form_data.beneficiary_type|default:'' }}" placeholder="e.g. BPL household, widow, farmer">
           </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold">Number of Family Members</label>
-            <input type="number" name="family_members" class="form-control" min="1" placeholder="e.g. 4">
+            <input type="number" name="family_members" class="form-control" min="1" value="{{ draft.form_data.family_members|default:'' }}" placeholder="e.g. 4">
           </div>
         </div>
       </section>
@@ -105,11 +121,11 @@
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold">Type of Disaster</label>
-            <input type="text" name="disaster_type" class="form-control" placeholder="e.g. flood, drought, cyclone">
+            <input type="text" name="disaster_type" class="form-control" value="{{ draft.form_data.disaster_type|default:'' }}" placeholder="e.g. flood, drought, cyclone">
           </div>
           <div class="col-md-12">
             <label class="form-label fw-semibold">Loss Summary</label>
-            <textarea name="loss_summary" class="form-control" rows="3" placeholder="Describe the damage / losses incurred"></textarea>
+            <textarea name="loss_summary" class="form-control" rows="3" placeholder="Describe the damage / losses incurred">{{ draft.form_data.loss_summary|default:'' }}</textarea>
           </div>
         </div>
       </section>
@@ -119,11 +135,11 @@
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold">Survey Number</label>
-            <input type="text" name="survey_number" class="form-control" placeholder="e.g. 123/4A">
+            <input type="text" name="survey_number" class="form-control" value="{{ draft.form_data.survey_number|default:'' }}" placeholder="e.g. 123/4A">
           </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold">Ownership Type</label>
-            <input type="text" name="ownership" class="form-control" placeholder="e.g. Sole owner, joint, inherited">
+            <input type="text" name="ownership" class="form-control" value="{{ draft.form_data.ownership|default:'' }}" placeholder="e.g. Sole owner, joint, inherited">
           </div>
         </div>
       </section>
@@ -133,7 +149,7 @@
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold">Property / Record ID</label>
-            <input type="text" name="property_id" class="form-control" placeholder="e.g. CTS-4512, Survey no.">
+            <input type="text" name="property_id" class="form-control" value="{{ draft.form_data.property_id|default:'' }}" placeholder="e.g. CTS-4512, Survey no.">
           </div>
         </div>
       </section>
@@ -151,8 +167,9 @@
 
       {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
 
-      <div class="d-flex justify-content-end gap-2">
+      <div class="d-flex justify-content-end gap-2 flex-wrap">
         <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">Cancel</a>
+        <button type="button" id="saveDraftBtn" class="btn btn-outline-primary"><i class="bi bi-save me-2"></i>Save draft</button>
         <button type="submit" id="submitBtn" class="btn btn-primary px-4"><i class="bi bi-send me-2"></i>Review &amp; Submit</button>
       </div>
     </form>
@@ -199,6 +216,21 @@
   var stepDetails = document.getElementById('step-details');
   var stepDocs = document.getElementById('step-docs');
   var cards = document.querySelectorAll('.dept-card');
+  var stepper = document.getElementById('appStepper');
+
+  // Advance the progress indicator to match the furthest visible step.
+  function updateStepper() {
+    if (!stepper) return;
+    var reached = 1;
+    if (!stepService.classList.contains('d-none')) reached = 2;
+    if (!stepDetails.classList.contains('d-none')) reached = 3;
+    if (!stepDocs.classList.contains('d-none')) reached = 4;
+    stepper.querySelectorAll('.step').forEach(function (li) {
+      var n = parseInt(li.dataset.step, 10);
+      li.classList.toggle('active', n === reached);
+      li.classList.toggle('done', n < reached);
+    });
+  }
 
   function escapeHtml(text) {
     var d = document.createElement('div');
@@ -262,7 +294,7 @@
     }
     reqs.forEach(function (req, i) {
       var row = document.createElement('div');
-      row.className = 'd-flex flex-wrap align-items-center gap-3 border rounded-3 p-3 mb-2';
+      row.className = 'd-flex flex-wrap align-items-center gap-3 border rounded-3 p-3 mb-2 upload-slot';
 
       var info = document.createElement('div');
       info.className = 'flex-grow-1';
@@ -305,17 +337,19 @@
       row.appendChild(input);
       row.appendChild(status);
       slots.appendChild(row);
+      if (window.enableDropzone) window.enableDropzone(row);
     });
   }
 
   function pickService(slug) {
     var s = bySlug[slug];
-    if (!s) { renderSlots([]); stepDetails.classList.add('d-none'); stepDocs.classList.add('d-none'); return; }
+    if (!s) { renderSlots([]); stepDetails.classList.add('d-none'); stepDocs.classList.add('d-none'); updateStepper(); return; }
     setCategory(s.category);
     applyCategory(s.category);
     renderSlots(s.requirements);
     stepDetails.classList.remove('d-none');
     stepDocs.classList.remove('d-none');
+    updateStepper();
   }
 
   cards.forEach(function (card) {
@@ -438,6 +472,20 @@
   });
   confirmCheck.addEventListener('change', syncConfirm);
   confirmBtn.addEventListener('click', function () { formEl.submit(); });
+
+  // Save the partly completed application as a resumable draft. Native form.submit()
+  // bypasses the submit listener above so the review modal is not shown.
+  var saveDraftBtn = document.getElementById('saveDraftBtn');
+  if (saveDraftBtn) {
+    saveDraftBtn.addEventListener('click', function () {
+      if (!select.value || !bySlug[select.value]) {
+        window.alert('Choose a department and a service before saving a draft.');
+        return;
+      }
+      document.getElementById('saveDraftField').value = '1';
+      formEl.submit();
+    });
+  }
 })();
 </script>
 {% endblock %}

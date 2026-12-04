@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Applications Dashboard · JanSutra AI{% endblock %}
+{% block page_title %}Officer Workspace{% endblock %}
 
 {% block content %}
 <main class="app-shell">
@@ -23,14 +24,14 @@
       </div>
     </div>
 
-    <!-- Metric Cards -->
+    <!-- Metric Cards (clicking a card filters the queue below) -->
     <div class="row g-3 mb-4">
       <div class="col-6 col-xl">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}">
           <div class="metric-icon teal"><i class="bi bi-files"></i></div>
           <small>Total Cases</small>
           <strong>{{ total }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl">
         <div class="metric">
@@ -40,32 +41,32 @@
         </div>
       </div>
       <div class="col-6 col-xl">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}?status=review">
           <div class="metric-icon teal"><i class="bi bi-search"></i></div>
           <small>Under Review</small>
           <strong>{{ under_review }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}?status=verification">
           <div class="metric-icon amber"><i class="bi bi-patch-check"></i></div>
           <small>Verification</small>
           <strong>{{ verification }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}?status=more_info">
           <div class="metric-icon coral"><i class="bi bi-file-earmark-plus"></i></div>
           <small>Needs Documents</small>
           <strong>{{ needs_documents }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}?status=approved">
           <div class="metric-icon green"><i class="bi bi-check2-circle"></i></div>
           <small>Approved</small>
           <strong>{{ approved }}</strong>
-        </div>
+        </a>
       </div>
     </div>
 
@@ -306,7 +307,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 (function () {
-  const COLORS = ['#167d9a','#e8a23a','#2e9d75','#d9534f','#39a6a3','#627d98','#102a43','#b87c1e'];
+  const COLORS = ['#1D4ED8','#3B82F6','#12304A','#0284C7','#15803D','#D97706','#DC2626','#64748B'];
 
   function buildDoughnut(canvasId, dataEl) {
     const raw = JSON.parse(document.getElementById(dataEl).textContent);
@@ -321,7 +322,7 @@
       },
       options: {
         cutout: '65%',
-        plugins: { legend: { position: 'right', labels: { font: { family: 'DM Sans', size: 12 }, boxWidth: 14 } } },
+        plugins: { legend: { position: 'right', labels: { font: { family: 'Inter', size: 12 }, boxWidth: 14 } } },
         maintainAspectRatio: true
       }
     });
@@ -346,8 +347,8 @@
       options: {
         plugins: { legend: { display: false } },
         scales: {
-          y: { beginAtZero: true, grid: { color: '#e4ebf2' }, ticks: { font: { family: 'DM Sans' } } },
-          x: { grid: { display: false }, ticks: { font: { family: 'DM Sans' } } }
+          y: { beginAtZero: true, grid: { color: '#e4ebf2' }, ticks: { font: { family: 'Inter' } } },
+          x: { grid: { display: false }, ticks: { font: { family: 'Inter' } } }
         },
         maintainAspectRatio: true
       }

@@ -14,10 +14,19 @@
 {% get_available_languages as LANGUAGES %}
 {% if user.is_authenticated and request.path != '/' and request.path != '/modules/' %}
 <div class="workspace">
-  <aside class="sidebar">
-    <a class="sidebar-brand" href="{% url 'dashboard' %}"><span class="brand-mark"><i class="bi bi-diagram-3-fill"></i></span> JanSutra <span class="brand-ai">AI</span></a>
-    <p class="sidebar-role">{% if user.role == 'citizen' %}{% trans "Citizen" %}{% elif user.role == 'officer' %}{% trans "Government Officer" %}{% else %}{% trans "Administrator" %}{% endif %}</p>
-    <nav>
+  <aside class="sidebar" id="appSidebar" aria-label="{% trans 'Primary navigation' %}">
+    <div class="sidebar-head">
+      <a class="sidebar-brand" href="{% url 'dashboard' %}"><span class="brand-mark"><i class="bi bi-diagram-3-fill"></i></span> JanSutra <span class="brand-ai">AI</span></a>
+      <button class="icon-btn sidebar-dismiss" type="button" data-sidebar-close aria-label="{% trans 'Close navigation' %}"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="sidebar-user">
+      <span class="avatar-lg">{{ user.first_name|default:user.username|first|upper }}</span>
+      <div>
+        <b>{{ user.get_full_name|default:user.username }}</b>
+        <small>{% if user.role == 'citizen' %}{% trans "Citizen" %}{% elif user.role == 'officer' %}{% trans "Government Officer" %}{% else %}{% trans "Administrator" %}{% endif %}</small>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
       <p class="sidebar-group">{% trans "Workspace" %}</p>
       {% if user.role == 'citizen' %}
         <a class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}"><i class="bi bi-grid"></i> {% trans "Dashboard" %}</a>
@@ -52,25 +61,69 @@
       <p class="sidebar-group">{% trans "Account" %}</p>
       <a class="{% if request.resolver_match.url_name == 'profile' %}active{% endif %}" href="{% url 'profile' %}"><i class="bi bi-person"></i> {% trans "Profile" %}</a>
     </nav>
+    <div class="sidebar-foot">
+      <a class="btn btn-sm btn-outline-primary w-100" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right"></i> {% trans "Sign out" %}</a>
+    </div>
   </aside>
+  <div class="sidebar-backdrop" data-sidebar-close></div>
   <div class="workspace-main">
-    <nav class="navbar topbar">
-      <div class="container-fluid px-lg-4">
-        <span class="user-chip"><span class="avatar">{{ user.first_name|default:user.username|first|upper }}</span><span>{{ user.get_full_name|default:user.username }}<small>{% if user.role == 'citizen' %}{% trans "Citizen" %}{% elif user.role == 'officer' %}{% trans "Government Officer" %}{% else %}{% trans "Administrator" %}{% endif %}</small></span></span>
-        <div class="ms-auto d-flex gap-2 align-items-center">
-          <form action="{% url 'set_language' %}" method="post" class="lang-switch d-flex">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-            <label class="visually-hidden" for="langSelect">{% trans "Language" %}</label>
-            <select id="langSelect" name="language" class="form-select form-select-sm" onchange="this.form.submit()" title="{% trans 'Language' %}">
-              {% for code, name in LANGUAGES %}<option value="{{ code }}" {% if code == CUR_LANG %}selected{% endif %}>{{ name }}</option>{% endfor %}
-            </select>
-          </form>
-          <a class="btn btn-sm btn-outline-light" href="{% url 'home' %}">{% trans "Home" %}</a>
-          <a class="btn btn-sm btn-outline-light" href="{% url 'logout' %}">{% trans "Sign out" %}</a>
+    <header class="app-topbar">
+      <div class="tb-left">
+        <button class="icon-btn" type="button" id="sidebarToggle" aria-label="{% trans 'Toggle navigation' %}" aria-controls="appSidebar"><i class="bi bi-list"></i></button>
+        <div class="tb-title">
+          <nav class="crumbs" aria-label="Breadcrumb">
+            <a href="{% url 'dashboard' %}"><i class="bi bi-house-door"></i> {% trans "Home" %}</a>
+            <span class="crumb-sep"><i class="bi bi-chevron-right"></i></span>
+            <span class="crumb-current">{% block page_title %}{% if nav_label %}{{ nav_label }}{% else %}{% trans "Dashboard" %}{% endif %}{% endblock %}</span>
+            {% block breadcrumb %}{% endblock %}
+          </nav>
         </div>
       </div>
-    </nav>
+      <div class="tb-right">
+        <form action="{% url 'set_language' %}" method="post" class="lang-switch d-flex">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <label class="visually-hidden" for="langSelect">{% trans "Language" %}</label>
+          <select id="langSelect" name="language" class="form-select form-select-sm" onchange="this.form.submit()" title="{% trans 'Language' %}">
+            {% for code, name in LANGUAGES %}<option value="{{ code }}" {% if code == CUR_LANG %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </form>
+        <div class="dropdown">
+          <button class="icon-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="{% trans 'Notifications' %}">
+            <i class="bi bi-bell"></i>{% if unread_count %}<span class="icon-badge">{{ unread_count }}</span>{% endif %}
+          </button>
+          <div class="dropdown-menu dropdown-menu-end notif-menu">
+            <div class="notif-head">{% trans "Notifications" %}{% if unread_count %}<span>{{ unread_count }} {% trans "new" %}</span>{% endif %}</div>
+            <div class="notif-list">
+              {% for n in recent_notifications %}
+              <a class="notif-item{% if not n.read %} unread{% endif %}" href="{% if n.application %}{% url 'application_detail' n.application.public_id %}{% else %}{% url 'notifications' %}{% endif %}">
+                <span class="notif-ico"><i class="bi bi-info-circle"></i></span>
+                <span><b>{{ n.message }}</b><small>{{ n.created_at|date:"d M Y · H:i" }}</small></span>
+              </a>
+              {% empty %}
+              <div class="notif-empty"><i class="bi bi-bell-slash d-block mb-1"></i>{% trans "You're all caught up." %}</div>
+              {% endfor %}
+            </div>
+            <a class="notif-foot" href="{% url 'notifications' %}">{% trans "View all notifications" %}</a>
+          </div>
+        </div>
+        <div class="dropdown">
+          <button class="profile-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="avatar">{{ user.first_name|default:user.username|first|upper }}</span>
+            <span class="profile-meta"><b>{{ user.get_full_name|default:user.username }}</b><small>{% if user.role == 'citizen' %}{% trans "Citizen" %}{% elif user.role == 'officer' %}{% trans "Government Officer" %}{% else %}{% trans "Administrator" %}{% endif %}</small></span>
+            <i class="bi bi-chevron-down"></i>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end profile-menu">
+            <li><a class="dropdown-item" href="{% url 'profile' %}"><i class="bi bi-person"></i> {% trans "My profile" %}</a></li>
+            <li><a class="dropdown-item" href="{% url 'password_change' %}"><i class="bi bi-key"></i> {% trans "Change password" %}</a></li>
+            <li><a class="dropdown-item" href="{% url 'notifications' %}"><i class="bi bi-bell"></i> {% trans "Notifications" %}</a></li>
+            <li><a class="dropdown-item" href="{% url 'home' %}"><i class="bi bi-house"></i> {% trans "Public site" %}</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item text-danger" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right"></i> {% trans "Sign out" %}</a></li>
+          </ul>
+        </div>
+      </div>
+    </header>
 {% else %}
   <nav class="navbar navbar-expand-lg public-nav">
     <div class="container">

@@ -26,7 +26,7 @@
             <dt class="col-sm-4 text-muted">Certificate number</dt><dd class="col-sm-8"><code>{{ record.certificate_number }}</code></dd>
             <dt class="col-sm-4 text-muted">Service</dt><dd class="col-sm-8">{{ record.payload.service|default:record.application.get_category_display }}</dd>
             <dt class="col-sm-4 text-muted">Issued to</dt><dd class="col-sm-8">{{ record.payload.citizen|default:record.application.citizen.get_full_name|default:record.application.citizen.username }}</dd>
-            <dt class="col-sm-4 text-muted">Department</dt><dd class="col-sm-8">{{ record.payload.department|default:record.application.department.name }}</dd>
+            <dt class="col-sm-4 text-muted">Department</dt><dd class="col-sm-8">{% if record.payload.department %}{{ record.payload.department }}{% elif record.application.department %}{{ record.application.department.name }}{% else %}—{% endif %}</dd>
             <dt class="col-sm-4 text-muted">Application ID</dt><dd class="col-sm-8"><code>{{ record.application.public_id }}</code></dd>
             <dt class="col-sm-4 text-muted">Issued on</dt><dd class="col-sm-8">{{ record.issued_on|date:"d M Y" }}</dd>
             {% if record.valid_until %}<dt class="col-sm-4 text-muted">Valid until</dt><dd class="col-sm-8">{{ record.valid_until|date:"d M Y" }}</dd>{% endif %}

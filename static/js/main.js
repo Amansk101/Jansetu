@@ -24,3 +24,50 @@ document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('[da
   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
   nodes.forEach(function (el) { el.classList.add('js-reveal'); io.observe(el); });
 })();
+/* Workspace sidebar: desktop collapse + mobile off-canvas drawer. */
+(function () {
+  var toggle = document.getElementById('sidebarToggle');
+  var isDesktop = function () { return window.matchMedia('(min-width:992px)').matches; };
+  function openMobile() { document.body.classList.add('sidebar-open'); document.body.style.overflow = 'hidden'; }
+  function closeMobile() { document.body.classList.remove('sidebar-open'); document.body.style.overflow = ''; }
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      if (isDesktop()) { document.body.classList.toggle('sidebar-collapsed'); }
+      else { document.body.classList.contains('sidebar-open') ? closeMobile() : openMobile(); }
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sidebar-close]'), function (el) {
+    el.addEventListener('click', closeMobile);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMobile(); });
+  window.addEventListener('resize', function () { if (isDesktop()) closeMobile(); });
+})();
+/* Drag-and-drop file upload: upgrades any container holding a file input. */
+(function () {
+  function enableDropzone(zone) {
+    if (!zone || zone.dataset.dropzoneReady) return;
+    var input = zone.querySelector('input[type="file"]');
+    if (!input) return;
+    zone.dataset.dropzoneReady = '1';
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('drag-over'); });
+    });
+    ['dragleave', 'dragend'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) {
+        if (e.target === zone) zone.classList.remove('drag-over');
+      });
+    });
+    zone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        try { input.files = e.dataTransfer.files; } catch (err) { /* older browsers */ }
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+  window.enableDropzone = enableDropzone;
+  document.addEventListener('DOMContentLoaded', function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.dropzone'), enableDropzone);
+  });
+})();

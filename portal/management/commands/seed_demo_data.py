@@ -34,7 +34,16 @@ class Command(BaseCommand):
             ('Disaster Management Cell', 'DMC', 'Disaster relief applications and loss assessment.'),
             ('Welfare & Schemes Desk', 'WEL', 'Welfare scheme screening and verification.'),
         ]:
-            department, _ = Department.objects.get_or_create(name=name, defaults={'code': code, 'description': desc})
+            # Match on the unique code so re-running the seeder stays idempotent even
+            # if a department was previously created under a different display name.
+            department = Department.objects.filter(code=code).first()
+            if department is None:
+                department = Department.objects.filter(name=name).first()
+            if department is None:
+                department = Department(code=code, name=name, description=desc)
+            department.name = name
+            department.description = desc
+            department.save()
             departments[code] = department
 
         officers = []

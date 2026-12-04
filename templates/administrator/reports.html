@@ -131,7 +131,9 @@
               <td>{{ a.scheme.name|default:"—" }}</td>
               <td><span class="status status-{{ a.status }}">{{ a.get_status_display }}</span></td>
               <td class="text-muted small">{{ a.created_at|date:"d M Y" }}</td>
-              <td>{{ a.assigned_officer.get_full_name|default:a.assigned_officer.username|default:"Unassigned" }}</td>
+              <td>
+                {% if a.assigned_officer %}{{ a.assigned_officer.get_full_name|default:a.assigned_officer.username }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}
+              </td>
               <td>
                 {% if a.assigned_officer %}
                   {% with a.assigned_officer.officer_record as officer %}

@@ -1,4 +1,5 @@
 import csv
+from decimal import Decimal, InvalidOperation
 from functools import wraps
 from pathlib import Path
 from django.conf import settings
@@ -58,6 +59,7 @@ def documents_hub(request):
         docs = ApplicationDocument.objects.filter(application__in=Application.objects.filter(officer_visible_q(request.user)))
     else:
         docs = ApplicationDocument.objects.all()
+    docs = docs.exclude(application__status=Application.Status.DRAFT)
     if request.GET.get('q'):
         docs = docs.filter(original_name__icontains=request.GET['q']) | docs.filter(application__public_id__icontains=request.GET['q'])
     return render(request, 'modules/documents.html', {'documents': docs.select_related('application').order_by('-uploaded_at')[:100]})
@@ -72,6 +74,7 @@ def eligibility_hub(request):
         apps = Application.objects.filter(officer_visible_q(request.user))
     else:
         apps = Application.objects.all()
+    apps = apps.exclude(status=Application.Status.DRAFT)
     return render(request, 'modules/eligibility.html', {'applications': apps.select_related('citizen','scheme').prefetch_related('assessments').order_by('-created_at')[:100]})
 
 @login_required
@@ -84,6 +87,7 @@ def compensation_hub(request):
         apps = Application.objects.filter(officer_visible_q(request.user), category=Application.Category.LAND)
     else:
         apps = Application.objects.filter(category=Application.Category.LAND)
+    apps = apps.exclude(status=Application.Status.DRAFT)
     if request.method == 'POST' and request.POST.get('action') == 'estimate':
         app = apps.filter(pk=request.POST.get('application_id')).first()
         config = CompensationConfiguration.objects.filter(pk=request.POST.get('config_id'), active=True).first()
@@ -229,9 +233,11 @@ def logout_view(request):
 def dashboard(request):
     role = request.user.role
     if role == User.Role.CITIZEN:
-        qs = Application.objects.filter(citizen=request.user).order_by('-created_at')
+        all_qs = Application.objects.filter(citizen=request.user).order_by('-created_at')
+        drafts = all_qs.filter(status=Application.Status.DRAFT)
+        qs = all_qs.exclude(status=Application.Status.DRAFT)
         departments = Department.objects.filter(active=True).prefetch_related('services')
-        ctx = {'applications': qs[:6], 'total': qs.count(), 'approved': qs.filter(status='approved').count(),
+        ctx = {'applications': qs[:6], 'drafts': drafts, 'total': qs.count(), 'approved': qs.filter(status='approved').count(),
                'pending': qs.exclude(status__in=['approved','rejected']).count(),
                'needs_docs': qs.filter(status='more_info').count(),
                'certificates': qs.filter(status__in=[Application.Status.APPROVED, Application.Status.CERTIFICATE_GENERATED]).count(),
@@ -239,6 +245,8 @@ def dashboard(request):
         template = 'citizen/dashboard.html'
     else:
         qs = Application.objects.all() if role == User.Role.ADMIN or request.user.is_superuser else Application.objects.filter(officer_visible_q(request.user))
+        # Saved drafts are private to the citizen until submitted.
+        qs = qs.exclude(status=Application.Status.DRAFT)
         if role == User.Role.OFFICER and not request.user.is_superuser:
             allowed_categories = officer_categories(request.user)
             if len(allowed_categories) < len(Application.Category.values):
@@ -288,11 +296,19 @@ def service_detail(request, slug):
 
 @role_required(User.Role.CITIZEN)
 def new_application(request):
-    form = ApplicationForm(request.POST or None)
+    # Resuming a saved draft: only the citizen's own draft can be loaded, so a
+    # crafted id cannot be used to edit another citizen's record.
+    draft_ref = request.POST.get('draft_id') or request.GET.get('draft')
+    draft = (get_object_or_404(Application, pk=draft_ref, citizen=request.user, status=Application.Status.DRAFT)
+             if draft_ref else None)
+    form = ApplicationForm(request.POST or None, instance=draft)
     preselected = None
-    slug = request.POST.get('service_slug') or request.GET.get('service')
+    slug = (request.POST.get('service_slug') or request.GET.get('service')
+            or (draft.service.slug if draft and draft.service_id else None))
     if slug:
         preselected = GovernmentService.objects.filter(slug=slug, active=True).select_related('department').first()
+    if request.method == 'POST' and request.POST.get('save_draft'):
+        return save_application_draft(request, draft, preselected)
     if request.method == 'POST' and form.is_valid():
         category = form.cleaned_data['category']
         extras = {key: request.POST.get(key, '').strip()[:180] for key in CATEGORY_FIELDS.get(category, ())}
@@ -377,6 +393,7 @@ def new_application(request):
     } for service in services]
     return render(request, 'citizen/new_application.html', {
         'form': form,
+        'draft': draft,
         'schemes': Scheme.objects.filter(active=True),
         'required_documents': REQUIRED_DOCUMENTS,
         'service_catalog': SERVICE_CATALOG,
@@ -386,6 +403,67 @@ def new_application(request):
                                  for r in (preselected.requirements.filter(active=True).order_by('order', 'id') if preselected else [])],
         'departments': Department.objects.filter(active=True).prefetch_related('services'),
     })
+
+
+def _draft_decimal(value):
+    """Parse an optional numeric field for a draft without raising on bad input."""
+    text = str(value or '').strip()
+    if not text:
+        return None
+    try:
+        return Decimal(text)
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def save_application_draft(request, draft, preselected):
+    """Persist a partially completed application as a resumable Draft (PRD §6).
+
+    A draft only needs the service/category to be chosen; every other value is
+    stored best-effort so the citizen can resume and finish later. No document,
+    AI pre-screening or notification runs until the application is submitted.
+    """
+    category = request.POST.get('category') or (draft.category if draft else '')
+    if preselected:
+        category = preselected.category
+    if category not in Application.Category.values:
+        messages.error(request, 'Choose a department and a service before saving a draft.')
+        return redirect('new_application')
+    app = draft or Application(citizen=request.user)
+    app.citizen = request.user
+    app.category = category
+    app.description = (request.POST.get('description') or '').strip()
+    app.income = _draft_decimal(request.POST.get('income'))
+    app.land_area = _draft_decimal(request.POST.get('land_area'))
+    scheme_id = (request.POST.get('scheme') or '').strip()
+    app.scheme = Scheme.objects.filter(pk=scheme_id, active=True).first() if scheme_id.isdigit() else None
+    extras = {key: request.POST.get(key, '').strip()[:180] for key in CATEGORY_FIELDS.get(category, ())}
+    if preselected:
+        app.service = preselected
+        extras.setdefault('service_type', preselected.slug)
+        app.department = preselected.department
+    else:
+        app.department = app.department or department_for_category(category)
+    app.form_data = extras
+    app.status = Application.Status.DRAFT
+    app.save()
+    store_application_fields(app, extras)
+    AuditLog.objects.create(actor=request.user, application=app, action='application_draft_saved')
+    messages.success(request, 'Draft saved. You can resume and submit it any time from your dashboard.')
+    return redirect(f"{reverse('new_application')}?draft={app.pk}")
+
+
+@role_required(User.Role.CITIZEN)
+@require_POST
+def discard_draft(request, public_id):
+    """Discard one of the citizen's own saved drafts."""
+    draft = get_object_or_404(Application, public_id=public_id, citizen=request.user,
+                              status=Application.Status.DRAFT)
+    AuditLog.objects.create(actor=request.user, action='application_draft_discarded',
+                            detail=f'{draft.public_id} ({draft.get_category_display()})')
+    draft.delete()
+    messages.success(request, 'Draft discarded.')
+    return redirect('dashboard')
 
 
 def store_application_fields(application, extras):
@@ -421,6 +499,9 @@ def collect_document_uploads(request):
 
 def visible_app(request, public_id):
     app = get_object_or_404(Application.objects.select_related('citizen','scheme','assigned_officer').prefetch_related('documents','history__actor','remarks__officer','assessments'), public_id=public_id)
+    # A saved draft is private to its owner until it is submitted, so it is never
+    # visible to other citizens, officers or administrators.
+    if app.status == Application.Status.DRAFT and app.citizen_id != request.user.id: return None
     if request.user.role == User.Role.CITIZEN and app.citizen_id != request.user.id: return None
     if request.user.role == User.Role.OFFICER:
         department_id = officer_department_id(request.user)
@@ -785,7 +866,8 @@ def profile(request):
 
 @role_required(User.Role.CITIZEN)
 def application_history(request):
-    qs = Application.objects.filter(citizen=request.user).select_related('scheme').order_by('-created_at')
+    qs = (Application.objects.filter(citizen=request.user)
+          .exclude(status=Application.Status.DRAFT).select_related('scheme').order_by('-created_at'))
     if request.GET.get('status') in Application.Status.values:
         qs = qs.filter(status=request.GET['status'])
     return render(request, 'citizen/history.html', {'applications': qs, 'statuses': Application.Status.choices})
@@ -912,11 +994,53 @@ def manage_templates(request):
         messages.error(request, 'Please correct the highlighted errors.')
     else:
         form = CertificateTemplateForm(instance=edit)
+    certificates = GeneratedCertificate.objects.select_related(
+        'application', 'application__citizen', 'application__department', 'application__service').order_by('-created_at')
+    cert_q = (request.GET.get('cert_q') or '').strip()
+    if cert_q:
+        certificates = certificates.filter(
+            Q(certificate_number__icontains=cert_q) | Q(verification_code__icontains=cert_q)
+            | Q(application__public_id__icontains=cert_q)
+            | Q(application__citizen__first_name__icontains=cert_q)
+            | Q(application__citizen__last_name__icontains=cert_q))
     return render(request, 'administrator/manage_templates.html', {
         'title': 'Certificate templates', 'form': form, 'edit': edit,
         'rows': CertificateTemplate.objects.select_related('service', 'service__department'),
         'services': GovernmentService.objects.select_related('department').order_by('department__name', 'name'),
+        'certificates': Paginator(certificates, 10).get_page(request.GET.get('cert_page')),
+        'cert_q': cert_q,
     })
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def revoke_certificate(request, pk):
+    """Administrator action: revoke or restore an issued certificate.
+
+    Revoking flips the public verification page to 'revoked' immediately. The
+    certificate record and PDF are preserved for accountability, and every
+    change is written to the audit log and the citizen's notification centre.
+    """
+    record = get_object_or_404(GeneratedCertificate, pk=pk)
+    action = request.POST.get('action')
+    if action not in ('revoke', 'restore'):
+        return HttpResponseForbidden('Unknown certificate action.')
+    revoked = action == 'revoke'
+    if record.revoked != revoked:
+        reason = (request.POST.get('reason') or '').strip()[:200]
+        record.revoked = revoked
+        record.save(update_fields=['revoked'])
+        AuditLog.objects.create(actor=request.user, application=record.application,
+                                action='certificate_revoked' if revoked else 'certificate_restored',
+                                detail=f'{record.certificate_number}{": " + reason if reason else ""}')
+        verb = 'revoked' if revoked else 'restored'
+        notify(record.application.citizen,
+               f'Certificate {record.certificate_number} for {record.application.public_id} has been {verb}.',
+               application=record.application)
+        messages.success(request, f'Certificate {record.certificate_number} {verb}.')
+    else:
+        messages.info(request, 'No change was needed.')
+    return redirect('manage_templates')
 
 
 @role_required(User.Role.ADMIN)

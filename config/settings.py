@@ -39,6 +39,7 @@ TEMPLATES = [{
         'django.contrib.messages.context_processors.messages',
         'portal.context_processors.unread_notifications',
         'portal.context_processors.officer_permissions',
+        'portal.context_processors.current_page',
     ]},
 }]
 WSGI_APPLICATION = 'config.wsgi.application'
@@ -109,6 +110,20 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
+
+# --- Production security hardening ---
+# Render terminates TLS and forwards X-Forwarded-Proto (see SECURE_PROXY_SSL_HEADER
+# above), so these can be safely enabled in production. They stay off in local
+# development (DEBUG=True) where the site is served over plain HTTP.
+if not DEBUG:
+    SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', 'true').lower() == 'true'
+    SESSION_COOKIE_SECURE = os.environ.get('DJANGO_SESSION_COOKIE_SECURE', 'true').lower() == 'true'
+    CSRF_COOKIE_SECURE = os.environ.get('DJANGO_CSRF_COOKIE_SECURE', 'true').lower() == 'true'
+    SESSION_COOKIE_HTTPONLY = True
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS', str(60 * 60 * 24 * 365)))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get('DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS', 'true').lower() == 'true'
+    SECURE_HSTS_PRELOAD = os.environ.get('DJANGO_SECURE_HSTS_PRELOAD', 'false').lower() == 'true'
+    SECURE_REFERRER_POLICY = os.environ.get('DJANGO_SECURE_REFERRER_POLICY', 'same-origin')
 
 # --- Email / SMTP (all configuration comes from environment variables) ---
 _default_backend = ('django.core.mail.backends.console.EmailBackend' if DEBUG

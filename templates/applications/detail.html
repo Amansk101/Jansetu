@@ -96,7 +96,7 @@
               <div class="d-flex justify-content-between align-items-start">
                 <span>
                   <span class="badge {% if remark.kind == 'internal' %}bg-secondary{% elif remark.kind == 'citizen' %}bg-primary{% else %}bg-warning text-dark{% endif %} me-2">{{ remark.get_kind_display }}</span>
-                  <strong>{{ remark.author.get_full_name|default:remark.author.username|default:"System" }}</strong>
+                  <strong>{% if remark.author %}{{ remark.author.get_full_name|default:remark.author.username }}{% else %}System{% endif %}</strong>
                 </span>
                 <small class="text-muted">{{ remark.created_at|date:"d M Y, H:i" }}</small>
               </div>
@@ -157,7 +157,10 @@
               </div>
               <div class="col-md-5">
                 <label class="form-label small fw-semibold mb-1">File</label>
-                <input type="file" name="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required>
+                <div class="dropzone px-3 py-2">
+                  <input type="file" name="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required>
+                  <span class="dz-hint"><i class="bi bi-cloud-arrow-up"></i>Drag a file here, or click to browse · PDF, JPG or PNG</span>
+                </div>
               </div>
               <div class="col-md-2 d-grid">
                 <button type="submit" class="btn btn-primary"><i class="bi bi-upload me-1"></i>Upload</button>

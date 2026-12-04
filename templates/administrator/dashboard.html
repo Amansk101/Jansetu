@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Administration Dashboard · JanSutra AI{% endblock %}
+{% block page_title %}Administration{% endblock %}
 
 {% block content %}
 <main class="app-shell">
@@ -28,25 +29,25 @@
     <!-- Top-Row Stat Cards -->
     <div class="row g-3 mb-4">
       <div class="col-6 col-xl-2">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'manage_accounts' %}">
           <div class="metric-icon teal"><i class="bi bi-people"></i></div>
           <small>Citizens</small>
           <strong>{{ citizen_count }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl-2">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'manage_accounts' %}">
           <div class="metric-icon teal"><i class="bi bi-person-badge"></i></div>
           <small>Officers</small>
           <strong>{{ officer_count }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl-2">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}">
           <div class="metric-icon teal"><i class="bi bi-files"></i></div>
           <small>Total Applications</small>
           <strong>{{ total }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl-2">
         <div class="metric">
@@ -56,18 +57,18 @@
         </div>
       </div>
       <div class="col-6 col-xl-2">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}?status=approved">
           <div class="metric-icon green"><i class="bi bi-check2-circle"></i></div>
           <small>Approved</small>
           <strong>{{ approved }}</strong>
-        </div>
+        </a>
       </div>
       <div class="col-6 col-xl-2">
-        <div class="metric">
+        <a class="metric metric-link" href="{% url 'dashboard' %}?status=rejected">
           <div class="metric-icon coral"><i class="bi bi-x-circle"></i></div>
           <small>Rejected</small>
           <strong>{{ rejected }}</strong>
-        </div>
+        </a>
       </div>
     </div>
 
@@ -445,7 +446,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 (function () {
-  const COLORS = ['#167d9a','#e8a23a','#2e9d75','#d9534f','#39a6a3','#627d98','#102a43','#b87c1e','#52c1bd','#f4a261'];
+  const COLORS = ['#1D4ED8','#3B82F6','#12304A','#0284C7','#15803D','#D97706','#DC2626','#64748B','#0E7490','#7C3AED'];
 
   function buildDoughnut(canvasId, dataId) {
     const el = document.getElementById(dataId);
@@ -460,7 +461,7 @@
       },
       options: {
         cutout: '62%',
-        plugins: { legend: { position: 'right', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 13 } } },
+        plugins: { legend: { position: 'right', labels: { font: { family: 'Inter', size: 11 }, boxWidth: 13 } } },
         maintainAspectRatio: true
       }
     });
@@ -485,8 +486,8 @@
       options: {
         plugins: { legend: { display: false } },
         scales: {
-          y: { beginAtZero: true, grid: { color: '#e4ebf2' }, ticks: { font: { family: 'DM Sans' } } },
-          x: { grid: { display: false }, ticks: { font: { family: 'DM Sans', size: 11 } } }
+          y: { beginAtZero: true, grid: { color: '#e4ebf2' }, ticks: { font: { family: 'Inter' } } },
+          x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 } } }
         },
         maintainAspectRatio: true
       }
@@ -505,7 +506,7 @@
         datasets: [{
           label: 'Applications',
           data: raw.map(r => r.n),
-          backgroundColor: '#167d9a',
+          backgroundColor: '#1D4ED8',
           borderRadius: 5,
           borderSkipped: false
         }]
@@ -513,8 +514,8 @@
       options: {
         plugins: { legend: { display: false } },
         scales: {
-          y: { beginAtZero: true, grid: { color: '#e4ebf2' }, ticks: { font: { family: 'DM Sans' } } },
-          x: { grid: { display: false }, ticks: { font: { family: 'DM Sans', size: 11 }, maxRotation: 45 } }
+          y: { beginAtZero: true, grid: { color: '#e4ebf2' }, ticks: { font: { family: 'Inter' } } },
+          x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 }, maxRotation: 45 } }
         },
         maintainAspectRatio: true
       }

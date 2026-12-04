@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from .emails import DEFAULT_TEMPLATES_BY_KIND, build_password_reset_link, render_template, send_password_reset_email
-from .models import Application, AssistantFAQ, CompensationConfiguration, Department, EmailLog, EmailTemplate, Notification, Officer, User, Scheme
+from .models import Application, ApplicationRemark, AssistantFAQ, AuditLog, CompensationConfiguration, Department, EmailLog, EmailTemplate, Notification, Officer, User, Scheme
 from .services import assess_eligibility, calculate_compensation, extract_candidate_fields, potential_duplicates, application_documents, application_service, document_check
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'], EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -93,6 +93,44 @@ class CoreWorkflowTests(TestCase):
         created = User.objects.get(email='new@example.test')
         self.assertEqual(created.role, User.Role.CITIZEN)
         self.assertEqual(created.get_full_name(), 'New Citizen')
+
+    def test_signup_mobile_validation(self):
+        # 1. Invalid start digit (5)
+        res1 = self.client.post(reverse('login') + '?mode=signup', {
+            'action': 'signup', 'name': 'Bad Mobile',
+            'email': 'badmobile1@example.test', 'mobile': '5876543210',
+            'password1': 'UniqueDemo!49382', 'password2': 'UniqueDemo!49382',
+        })
+        self.assertEqual(res1.status_code, 200)
+        self.assertFalse(User.objects.filter(email='badmobile1@example.test').exists())
+
+        # 2. Too few digits
+        res2 = self.client.post(reverse('login') + '?mode=signup', {
+            'action': 'signup', 'name': 'Short Mobile',
+            'email': 'badmobile2@example.test', 'mobile': '9876543',
+            'password1': 'UniqueDemo!49382', 'password2': 'UniqueDemo!49382',
+        })
+        self.assertEqual(res2.status_code, 200)
+        self.assertFalse(User.objects.filter(email='badmobile2@example.test').exists())
+
+        # 3. Valid +91 prefixed mobile
+        res3 = self.client.post(reverse('login') + '?mode=signup', {
+            'action': 'signup', 'name': 'Prefix Mobile',
+            'email': 'prefixmobile@example.test', 'mobile': '+91 98765 43210',
+            'password1': 'UniqueDemo!49382', 'password2': 'UniqueDemo!49382',
+        })
+        self.assertEqual(res3.status_code, 302)
+        u3 = User.objects.get(email='prefixmobile@example.test')
+        self.assertEqual(u3.mobile, '9876543210')
+
+        # 4. Duplicate mobile should be rejected
+        res4 = self.client.post(reverse('login') + '?mode=signup', {
+            'action': 'signup', 'name': 'Dup Mobile',
+            'email': 'dupmobile@example.test', 'mobile': '9876543210',
+            'password1': 'UniqueDemo!49382', 'password2': 'UniqueDemo!49382',
+        })
+        self.assertEqual(res4.status_code, 200)
+        self.assertFalse(User.objects.filter(email='dupmobile@example.test').exists())
 
     def test_approval_requires_a_reason(self):
         self.client.login(username='officer', password='Testpass!234')
@@ -221,6 +259,19 @@ class OfficerWorkflowTests(TestCase):
         self.client.login(username='collector', password='Testpass!234')
         self.assertEqual(self.client.get(reverse('manage_accounts')).status_code, 200)
         self.assertEqual(self.client.get(reverse('email_log')).status_code, 200)
+
+    def test_admin_pages_tolerate_unassigned_relations(self):
+        # Regression: an application without an assigned officer, an audit entry
+        # whose actor was deleted, and a legacy remark with no author must not
+        # crash the reports, audit-log or case-detail pages.
+        Application.objects.create(citizen=self.citizen, category='revenue',
+                                   description='Unassigned case', assigned_officer=None)
+        AuditLog.objects.create(actor=None, action='system_event', detail='Automated cleanup')
+        ApplicationRemark.objects.create(application=self.case, author=None, kind='internal', text='Legacy note')
+        self.client.login(username='collector', password='Testpass!234')
+        self.assertEqual(self.client.get(reverse('reports')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('audit_logs')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('application_detail', args=[self.case.public_id])).status_code, 200)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'], EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', GEMINI_API_KEY='')
@@ -393,6 +444,143 @@ class ServiceCertificateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Content-Type'], 'application/pdf')
         self.assertTrue(response.content.startswith(b'%PDF'))
+
+    def test_public_verification_renders_for_a_case_with_no_department(self):
+        # Regression: a certificate whose application has no department (never
+        # routed, or the department was removed) must still verify publicly.
+        app = Application.objects.create(
+            citizen=self.citizen, category='revenue', description='Unrouted case',
+            department=None, assigned_officer=self.officer)
+        self.client.force_login(self.officer)
+        self.client.post(reverse('officer_action', args=[app.public_id]),
+                         {'action': 'approve', 'remark': 'Verified against records'})
+        app.refresh_from_db()
+        certificate = app.certificate_record
+        self.client.logout()
+        response = self.client.get(reverse('verify_certificate', args=[certificate.verification_code]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_admin_revokes_and_restores_an_issued_certificate(self):
+        # Officer approval issues the certificate in the first place.
+        self.client.force_login(self.officer)
+        self.client.post(reverse('officer_action', args=[self.app.public_id]),
+                         {'action': 'approve', 'remark': 'Verified against records'})
+        self.app.refresh_from_db()
+        certificate = self.app.certificate_record
+        self.client.logout()
+
+        # A citizen must not be able to revoke anything.
+        self.client.force_login(self.citizen)
+        self.assertEqual(
+            self.client.post(reverse('revoke_certificate', args=[certificate.pk]), {'action': 'revoke'}).status_code, 403)
+
+        admin = User.objects.create_user(username='cert-admin', password='Testpass!234', role='admin')
+        self.client.force_login(admin)
+        response = self.client.post(reverse('revoke_certificate', args=[certificate.pk]),
+                                    {'action': 'revoke', 'reason': 'Issued in error'})
+        self.assertEqual(response.status_code, 302)
+        certificate.refresh_from_db()
+        self.assertTrue(certificate.revoked)
+        self.assertTrue(AuditLog.objects.filter(action='certificate_revoked', application=self.app).exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.citizen, message__icontains='revoked').exists())
+
+        # The public verification page must now report it as revoked.
+        self.client.logout()
+        page = self.client.get(reverse('verify_certificate', args=[certificate.verification_code]))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'revoked')
+
+        # Restoring flips it back to valid and is recorded in the audit log.
+        self.client.force_login(admin)
+        self.client.post(reverse('revoke_certificate', args=[certificate.pk]), {'action': 'restore'})
+        certificate.refresh_from_db()
+        self.assertFalse(certificate.revoked)
+        self.assertTrue(AuditLog.objects.filter(action='certificate_restored', application=self.app).exists())
+
+        # Unknown actions are rejected without changing the record.
+        self.assertEqual(
+            self.client.post(reverse('revoke_certificate', args=[certificate.pk]), {'action': 'delete'}).status_code, 403)
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'], EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class ApplicationDraftTests(TestCase):
+    """Citizens can save, resume, submit and discard application drafts (PRD §6)."""
+
+    def setUp(self):
+        self.citizen = User.objects.create_user(username='drafter', password='Testpass!234', role='citizen', email='drafter@example.test')
+        self.other = User.objects.create_user(username='drafter2', password='Testpass!234', role='citizen', email='drafter2@example.test')
+        self.officer = User.objects.create_user(username='draft-officer', password='Testpass!234', role='officer')
+
+    def _save_draft(self, description='Draft in progress'):
+        return self.client.post(reverse('new_application'), {
+            'category': 'revenue', 'service_type': 'income_certificate', 'service_slug': 'income-certificate',
+            'description': description, 'save_draft': '1'})
+
+    def test_citizen_can_save_a_draft_without_documents(self):
+        self.client.force_login(self.citizen)
+        response = self._save_draft()
+        self.assertEqual(response.status_code, 302)
+        draft = Application.objects.get(citizen=self.citizen)
+        self.assertEqual(draft.status, Application.Status.DRAFT)
+        self.assertEqual(draft.documents.count(), 0)
+        # A draft must not trigger a notification or officer routing.
+        self.assertFalse(Notification.objects.filter(recipient=self.citizen).exists())
+        self.assertTrue(AuditLog.objects.filter(action='application_draft_saved', application=draft).exists())
+        self.assertIn(f'draft={draft.pk}', response['Location'])
+
+    def test_draft_is_private_to_its_owner(self):
+        self.client.force_login(self.citizen)
+        self._save_draft('Private draft')
+        draft = Application.objects.get(citizen=self.citizen)
+        self.client.logout()
+
+        # Another citizen cannot load it to resume and cannot discard it.
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(f"{reverse('new_application')}?draft={draft.pk}").status_code, 404)
+        self.assertEqual(self.client.post(reverse('discard_draft', args=[draft.public_id])).status_code, 404)
+
+        # An officer cannot open an unsubmitted draft as a case.
+        self.client.force_login(self.officer)
+        self.assertEqual(self.client.get(reverse('application_detail', args=[draft.public_id])).status_code, 403)
+
+    def test_resuming_and_submitting_a_draft_reuses_the_single_record(self):
+        self.client.force_login(self.citizen)
+        self._save_draft('Started earlier')
+        draft = Application.objects.get(citizen=self.citizen)
+
+        response = self.client.post(reverse('new_application'), {
+            'category': 'revenue', 'service_type': 'income_certificate', 'service_slug': 'income-certificate',
+            'description': 'Finished now', 'draft_id': draft.pk,
+            'docfile_0': SimpleUploadedFile('aadhaar.png', b'bytes', content_type='image/png'),
+            'doclabel_0': 'Identity proof (Aadhaar / Voter ID / Passport)',
+            'docfile_1': SimpleUploadedFile('address.png', b'bytes', content_type='image/png'),
+            'doclabel_1': 'Address proof (ration card or electricity bill)'})
+        self.assertEqual(response.status_code, 302)
+        # The draft is promoted, not duplicated.
+        self.assertEqual(Application.objects.filter(citizen=self.citizen).count(), 1)
+        draft.refresh_from_db()
+        self.assertNotEqual(draft.status, Application.Status.DRAFT)
+        self.assertEqual(draft.description, 'Finished now')
+
+    def test_resume_page_and_dashboard_render_a_draft(self):
+        self.client.force_login(self.citizen)
+        self._save_draft('Render check')
+        draft = Application.objects.get(citizen=self.citizen)
+        resume = self.client.get(f"{reverse('new_application')}?draft={draft.pk}")
+        self.assertEqual(resume.status_code, 200)
+        self.assertContains(resume, 'Resume Draft Application')
+        self.assertContains(resume, 'Render check')
+        dashboard = self.client.get(reverse('dashboard'))
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, 'Saved Drafts')
+
+    def test_citizen_can_discard_their_own_draft(self):
+        self.client.force_login(self.citizen)
+        self._save_draft('To be discarded')
+        draft = Application.objects.get(citizen=self.citizen)
+        self.assertEqual(self.client.post(reverse('discard_draft', args=[draft.public_id])).status_code, 302)
+        self.assertFalse(Application.objects.filter(pk=draft.pk).exists())
+        self.assertTrue(AuditLog.objects.filter(action='application_draft_discarded').exists())
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'], EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
