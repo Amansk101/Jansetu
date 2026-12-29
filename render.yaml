@@ -28,6 +28,8 @@ services:
         generateValue: true
       - key: DJANGO_DEBUG
         value: 'false'
+      - key: SEED_HACKATHON_DEMO
+        value: 'true'
       - key: DJANGO_ALLOWED_HOSTS
         value: '.onrender.com'
       - key: DJANGO_CSRF_TRUSTED_ORIGINS

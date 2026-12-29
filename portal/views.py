@@ -164,7 +164,39 @@ def login_view(request):
                 messages.error(request, 'Selected account type does not match this account. Choose the correct role and try again.')
             else:
                 messages.error(request, 'Email address or password was not recognized.')
-    return render(request, 'auth/account.html', {'signup_form': signup_form, 'mode': mode})
+    demo_logins = []
+    if settings.DEBUG and mode == 'login':
+        demo_credentials = {
+            'admin': ('Administrator / Collector', 'admin123'),
+            'demo-officer1': ('Revenue Officer', 'DemoOfficer!2026'),
+            'demo-officer2': ('Disaster Officer', 'DemoOfficer!2026'),
+            'demo-officer3': ('Welfare Officer', 'DemoOfficer!2026'),
+            'demo-citizen1': ('Citizen — Revenue documents missing', 'DemoCitizen!2026'),
+            'demo-citizen2': ('Citizen — Revenue not eligible', 'DemoCitizen!2026'),
+            'demo-citizen3': ('Citizen — Revenue eligible', 'DemoCitizen!2026'),
+            'demo-citizen4': ('Citizen — Disaster documents missing', 'DemoCitizen!2026'),
+            'demo-citizen5': ('Citizen — Disaster not eligible', 'DemoCitizen!2026'),
+            'demo-citizen6': ('Citizen — Disaster eligible', 'DemoCitizen!2026'),
+            'demo-citizen7': ('Citizen — Welfare documents missing', 'DemoCitizen!2026'),
+            'demo-citizen8': ('Citizen — Welfare not eligible', 'DemoCitizen!2026'),
+            'demo-citizen9': ('Citizen — Welfare eligible', 'DemoCitizen!2026'),
+        }
+        demo_users = User.objects.filter(username__in=demo_credentials, is_active=True)
+        for account in demo_users:
+            label, password = demo_credentials[account.username]
+            if account.email:
+                demo_logins.append({
+                    'label': label,
+                    'role': account.role,
+                    'email': account.email,
+                    'password': password,
+                })
+        demo_logins.sort(key=lambda item: (item['role'], item['label']))
+    return render(request, 'auth/account.html', {
+        'signup_form': signup_form,
+        'mode': mode,
+        'demo_logins': demo_logins,
+    })
 
 def password_reset_request(request):
     if request.method == 'POST':

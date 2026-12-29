@@ -708,3 +708,6 @@ a.metric-link:focus-visible{outline:none;box-shadow:var(--ring)}
 @media(prefers-reduced-motion:reduce){
   .sidebar,.sidebar-backdrop,.icon-btn,.profile-btn{transition:none!important}
 }
+
+/* Development-only quick access to seeded demo roles. */
+.demo-logins{margin-top:1.5rem;padding:1.15rem;background:#f5f9fb;border:1px solid var(--line);border-radius:12px}.demo-logins-heading h3{font:750 1.05rem Manrope,sans-serif;color:var(--navy);margin:.15rem 0}.demo-logins-heading p,.demo-local-note{font-size:.78rem;color:var(--muted);margin:.35rem 0 .75rem}.demo-login-list{display:grid;gap:.5rem}.demo-login{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.75rem;text-align:left;padding:.7rem .75rem;border:1px solid #dce7ec;border-radius:9px;background:#fff;color:var(--text)}.demo-login:hover,.demo-login:focus-visible{border-color:var(--teal);background:#f3fbfb}.demo-login strong,.demo-login small{display:block}.demo-login strong{font-size:.82rem}.demo-login small{font-size:.72rem;color:var(--muted);margin-top:.15rem}.demo-login-action{white-space:nowrap;font-size:.75rem;color:var(--teal);font-weight:700}.demo-local-note{margin:.75rem 0 0}
