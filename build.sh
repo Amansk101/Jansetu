@@ -2,10 +2,12 @@
 # JanSutra AI — build script used by Render (runs once per deploy).
 set -o errexit
 
-# OCR is part of the hosted demo: install the Tesseract binary as well as
-# pytesseract (the Python wrapper declared in requirements.txt).
-apt-get update
-apt-get install -y --no-install-recommends tesseract-ocr
+# Install Tesseract only when running as root (e.g., Docker); Render's native
+# Python build runs unprivileged, where process_document falls back gracefully.
+if [ "$(id -u)" -eq 0 ] && command -v apt-get >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y --no-install-recommends tesseract-ocr
+fi
 
 pip install --upgrade pip
 pip install -r requirements.txt
