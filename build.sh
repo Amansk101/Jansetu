@@ -23,3 +23,9 @@ if [ -n "$COLLECTOR_USERNAME" ] && [ -n "$COLLECTOR_PASSWORD" ]; then
 else
   echo "Skipped create_collector: set COLLECTOR_USERNAME and COLLECTOR_PASSWORD to create the admin account."
 fi
+
+# The Render Blueprint opts into rebuilding only the clearly synthetic demo
+# citizen accounts and their sample evidence on each deploy.
+if [ "${SEED_HACKATHON_DEMO:-false}" = "true" ]; then
+  python manage.py seed_demo_data
+fi

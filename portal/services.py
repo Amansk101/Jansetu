@@ -4,6 +4,8 @@ from django.core.files.base import ContentFile
 from decimal import Decimal
 import re
 import secrets
+import os
+import shutil
 from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
@@ -243,6 +245,7 @@ def document_check(application):
     """
     requirements = application_requirements(application)
     documents = list(application.documents.all())
+    minimum_required = min(2, len(requirements))
     used = set()
     items = []
     missing, unclear = [], []
@@ -267,33 +270,39 @@ def document_check(application):
                     break
         if match is None:
             if required:
-                state, evidence, note = 'missing', '', 'Not uploaded yet.'
-                missing.append(name)
+                state, evidence, note = 'optional', '', 'Available option; not uploaded.'
             else:
                 state, evidence, note = 'optional', '', 'Optional document — not uploaded.'
         else:
             used.add(match.id)
+            visual_only = match.ocr_status == 'visual_review'
             readable = match.ocr_status == 'completed' and bool((match.extracted_text or '').strip())
-            if readable:
+            if visual_only:
+                state, note = 'visual_review', (match.ocr_warning or 'No text is expected; an officer must inspect this image.')
+            elif readable:
                 state, note = 'verified', 'Read successfully by OCR.'
             else:
                 state, note = 'unclear', (match.ocr_warning or 'Could not read clearly — a clearer scan or manual entry is needed.')
-                if required:
-                    unclear.append(name)
+                unclear.append(name)
             evidence = match.original_name
-        items.append({'label': name, 'state': state, 'evidence': evidence, 'note': note, 'required': required})
+        items.append({'label': name, 'state': state, 'evidence': evidence, 'note': note, 'required': False})
 
     extra = [doc.original_name for doc in documents if doc.id not in used]
+    uploaded_count = sum(1 for item in items if item['state'] in ('verified', 'unclear', 'visual_review'))
+    verified_count = sum(1 for item in items if item['state'] == 'verified')
+    submitted_count = sum(1 for item in items if item['state'] in ('verified', 'visual_review'))
+    more_needed = max(0, minimum_required - submitted_count)
+    missing = [f'{more_needed} more document(s) from this checklist'] if more_needed else []
 
     if not documents:
-        status, headline = 'pending', 'No documents uploaded yet. Upload the required documents to start the AI check.'
+        status, headline = 'pending', f'No documents uploaded yet. Upload any {minimum_required} documents from this checklist to start the AI check.'
     elif missing:
         status = 'attention'
         headline = f'{len(missing)} required document(s) still missing: ' + ', '.join(missing[:3]) + ('…' if len(missing) > 3 else '')
     elif unclear:
-        status, headline = 'attention', f'All documents received, but {len(unclear)} could not be read clearly.'
+        status, headline = 'attention', f'The minimum of {minimum_required} readable documents is met; {len(unclear)} additional document(s) could not be read clearly.'
     else:
-        status, headline = 'complete', 'All required documents received and readable — ready for officer verification.'
+        status, headline = 'complete', 'The minimum document set is received. Text files passed OCR; visual-only files await officer inspection.'
 
     problems = [f'{item["label"]}: {item["note"]}' for item in items if item['state'] == 'unclear']
     return {
@@ -304,9 +313,12 @@ def document_check(application):
         'unclear': unclear,
         'extra_documents': extra,
         'problems': problems,
-        'verified_count': sum(1 for item in items if item['state'] == 'verified'),
-        'required_count': sum(1 for item in requirements if item['required']),
-        'ready': bool(documents) and not missing,
+        # Keep upload presence distinct from OCR readability; a photo can be
+        # received for visual inspection without pretending OCR read it.
+        'uploaded_count': uploaded_count,
+        'verified_count': verified_count,
+        'required_count': minimum_required,
+        'ready': submitted_count >= minimum_required,
     }
 
 
@@ -901,16 +913,42 @@ def process_document(document):
     else:
         try:
             import pytesseract
+            tesseract_cmd = os.environ.get('TESSERACT_CMD') or shutil.which('tesseract')
+            if not tesseract_cmd:
+                local_tesseract = Path.home() / 'AppData' / 'Local' / 'Programs' / 'Tesseract-OCR' / 'tesseract.exe'
+                if local_tesseract.is_file():
+                    tesseract_cmd = str(local_tesseract)
+            if tesseract_cmd:
+                pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
             if ext == '.pdf':
                 try:
-                    from pdf2image import convert_from_path
-                    pages = convert_from_path(document.file.path, first_page=1, last_page=5)
-                except Exception:
-                    document.ocr_status, document.ocr_warning = 'manual_review', 'PDF OCR needs Poppler; enter details manually.'
-                    document.save(update_fields=['ocr_status', 'ocr_warning'])
-                    sync_extracted_rows(document)
-                    return
+                    import pymupdf
+                    from PIL import Image
+                    import io
+                    pages = []
+                    with pymupdf.open(document.file.path) as pdf:
+                        for page in list(pdf)[:5]:
+                            pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
+                            pages.append(Image.open(io.BytesIO(pix.tobytes('png'))).convert('RGB'))
+                except ImportError:
+                    try:
+                        from pdf2image import convert_from_path
+                        pages = convert_from_path(document.file.path, first_page=1, last_page=5)
+                    except Exception:
+                        document.ocr_status, document.ocr_warning = 'manual_review', 'PDF OCR renderer is unavailable; install PyMuPDF or Poppler, then retry.'
+                        document.save(update_fields=['ocr_status', 'ocr_warning'])
+                        sync_extracted_rows(document)
+                        return
             else:
+                if 'photo' in (document.doc_type or '').lower() or 'photograph' in (document.doc_type or '').lower():
+                    document.extracted_text = ''
+                    document.extracted_fields = {}
+                    document.ocr_confidence = None
+                    document.ocr_status = 'visual_review'
+                    document.ocr_warning = 'Photo received. OCR is not expected for an image; an officer must visually verify it.'
+                    document.save(update_fields=['ocr_status', 'ocr_warning', 'extracted_text', 'extracted_fields', 'ocr_confidence'])
+                    sync_extracted_rows(document)
+                    return document
                 from PIL import Image, ImageOps, ImageEnhance
                 img = Image.open(document.file.path).convert('RGB')
                 try:
@@ -937,7 +975,11 @@ def process_document(document):
         except ImportError:
             document.ocr_status, document.ocr_warning = 'manual_review', 'OCR is not configured. No text was extracted; enter details manually.'
         except Exception as exc:
-            document.ocr_status, document.ocr_warning = 'failed', f'OCR failed ({type(exc).__name__}). You can enter details manually.'
+            if type(exc).__name__ == 'TesseractNotFoundError':
+                document.ocr_status = 'manual_review'
+                document.ocr_warning = 'Tesseract is not installed or not on PATH. Install the OCR engine to extract text; you can enter details manually.'
+            else:
+                document.ocr_status, document.ocr_warning = 'failed', f'OCR failed ({type(exc).__name__}). You can enter details manually.'
     document.save(update_fields=['ocr_status', 'ocr_warning', 'extracted_text', 'extracted_fields', 'ocr_confidence'])
     sync_extracted_rows(document)
     return document
@@ -964,14 +1006,19 @@ def _compare(operator, value, threshold):
 
 def assess_eligibility(application):
     reasons = []
+    # A scheme match is only provisional until every required document is
+    # uploaded and readable. Checking `documents.exists()` alone incorrectly
+    # made a single upload look like a complete application.
+    check = document_check(application)
+    documents_incomplete = not check['ready']
     rules = list(application.scheme.rules.filter(active=True)) if application.scheme_id else []
     if application.scheme_id and rules:
         missing = failed = False
         for rule in rules:
             if rule.field_name == 'documents':
-                present = application.documents.exists()
-                reasons.append('Supporting documents are uploaded.' if present else 'Supporting documents are missing.')
-                if not present:
+                present = not documents_incomplete
+                reasons.append('All required supporting documents are uploaded and readable.' if present else 'Required supporting documents are missing or need a clearer upload.')
+                if documents_incomplete:
                     missing = True
                 continue
             if rule.field_name == 'income':
@@ -1010,7 +1057,8 @@ def assess_eligibility(application):
         reasons.append('This is a recommendation only. An authorized officer makes the official decision.')
         return EligibilityAssessment.objects.create(application=application, outcome=result, explanation=reasons)
     if not application.scheme:
-        result = 'More Information Required'; reasons.append('No demonstration scheme is selected.')
+        result = 'Not Assessed'
+        reasons.append('No eligibility scheme or rules are configured, so eligibility cannot be evaluated yet.')
     else:
         if application.income is None:
             result = 'More Information Required'; reasons.append('Applicant income was not provided.')
@@ -1018,9 +1066,12 @@ def assess_eligibility(application):
             result = 'Potentially Eligible'; reasons.append(f'Income is within the demonstration threshold of ₹{application.scheme.income_limit:,.0f}.')
         else:
             result = 'Not Eligible'; reasons.append('Income is above the configured demonstration threshold.')
-        if application.documents.exists(): reasons.append('At least one supporting document is uploaded; officer verification is still required.')
-        else: reasons.append('Supporting documents are missing.')
-    if not application.documents.exists() and result == 'Potentially Eligible': result = 'More Information Required'
+        if documents_incomplete:
+            reasons.append('Required documents are missing or need a clearer upload.')
+        else:
+            reasons.append('Required documents are uploaded and readable; officer verification is still required.')
+    if documents_incomplete and result == 'Potentially Eligible':
+        result = 'More Information Required'
     return EligibilityAssessment.objects.create(application=application, outcome=result, explanation=reasons)
 
 def change_status(application, status, actor, remark=''):
@@ -1034,19 +1085,11 @@ def change_status(application, status, actor, remark=''):
         Notification.objects.create(recipient=application.citizen, application=application, message=note[:250])
 
 def potential_duplicates(application):
+    """Find recent open cases for this citizen and service category only."""
     cutoff = timezone.now() - timedelta(days=90)
-    matches = list(Application.objects.filter(
+    return list(Application.objects.filter(
         citizen=application.citizen, category=application.category, created_at__gte=cutoff,
-    ).exclude(pk=application.pk).exclude(status__in=[Application.Status.APPROVED, Application.Status.REJECTED]).order_by('-created_at')[:5])
-    this_ids = set(ApplicationDocument.objects.filter(application=application).values_list('extracted_fields__document_number', flat=True)) - {None, ''}
-    if this_ids:
-        docs = ApplicationDocument.objects.exclude(application=application).filter(extracted_fields__document_number__in=this_ids).select_related('application')
-        known = {a.pk for a in matches}
-        for doc in docs:
-            if doc.application_id not in known:
-                matches.append(doc.application)
-                known.add(doc.application_id)
-    return matches[:8]
+    ).exclude(pk=application.pk).exclude(status__in=[Application.Status.APPROVED, Application.Status.REJECTED]).order_by('-created_at')[:8])
 
 def refresh_anomalies(application):
     from .models import AnomalyFlag
@@ -1057,7 +1100,12 @@ def refresh_anomalies(application):
         findings.append(('possible_duplicate', f'Similar open applications for the same person and service: {ids}. Review before deciding.'))
     numbers = [row.value for row in ExtractedDocumentData.objects.filter(document__application=application, field_name='document_number', missing=False).exclude(value='')]
     if numbers:
-        reused = ExtractedDocumentData.objects.filter(field_name='document_number', value__in=numbers).exclude(document__application=application).select_related('document__application')
+        # Reusing one's own identity number across separate service requests is
+        # normal. Only flag the same extracted number across different citizens.
+        reused = (ExtractedDocumentData.objects.filter(field_name='document_number', value__in=numbers)
+                  .exclude(document__application=application)
+                  .exclude(document__application__citizen=application.citizen)
+                  .select_related('document__application'))
         reused_ids = sorted({row.document.application.public_id for row in reused})
         if reused_ids:
             findings.append(('reused_document_number', f'Document number also appears on {", ".join(reused_ids[:4])}.'))
@@ -1067,6 +1115,12 @@ def refresh_anomalies(application):
         findings.append(('unusual_land_area', 'Recorded land area is unusually large and should be checked against the uploaded record.'))
     if application.pending_days >= 14 and application.status not in (Application.Status.APPROVED, Application.Status.REJECTED) and not application.assigned_officer_id:
         findings.append(('unassigned_aging', 'This application is more than 14 days old and still has no assigned officer.'))
+    active_flags = application.anomaly_flags.filter(dismissed=False)
+    current_kinds = [kind for kind, _ in findings]
+    if current_kinds:
+        active_flags.exclude(kind__in=current_kinds).delete()
+    else:
+        active_flags.delete()
     for kind, detail in findings:
         flag, created = AnomalyFlag.objects.get_or_create(application=application, kind=kind, defaults={'detail': detail})
         if not created and not flag.dismissed and flag.detail != detail:
