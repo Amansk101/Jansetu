@@ -168,6 +168,7 @@ def login_view(request):
     if (settings.DEBUG or settings.SHOW_DEMO_LOGINS) and mode == 'login':
         demo_credentials = {
             'admin': ('Administrator / Collector', 'admin123'),
+            'demo-collector': ('Collector — demo workspace', 'DemoCollector!2026'),
             'demo-officer1': ('Revenue Officer', 'DemoOfficer!2026'),
             'demo-officer2': ('Disaster Officer', 'DemoOfficer!2026'),
             'demo-officer3': ('Welfare Officer', 'DemoOfficer!2026'),

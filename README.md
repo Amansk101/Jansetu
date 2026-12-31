@@ -84,6 +84,7 @@ Run `python manage.py seed_demo_data` first with `DJANGO_DEBUG=True` (the defaul
 | Role / demo story | Email entered at sign-in | Password |
 |---|---|---|
 | Administrator / Collector | `admin@example.test` (unless `COLLECTOR_EMAIL` is set) | `admin123` |
+| Collector — hosted demo workspace | `collector-demo@example.test` | `DemoCollector!2026` |
 | Revenue Officer - Revenue demo queue | `officer1@example.test` | `DemoOfficer!2026` |
 | Disaster Relief Officer - disaster demo queue | `officer2@example.test` | `DemoOfficer!2026` |
 | Welfare Scheme Officer - grant demo queue | `officer3@example.test` | `DemoOfficer!2026` |
@@ -91,7 +92,7 @@ Run `python manage.py seed_demo_data` first with `DJANGO_DEBUG=True` (the defaul
 | Disaster citizen cases (demo-citizen4 through demo-citizen6) | citizen4@example.test through citizen6@example.test | `DemoCitizen!2026` |
 | Welfare citizen cases (demo-citizen7 through demo-citizen9) | citizen7@example.test through citizen9@example.test | `DemoCitizen!2026` |
 
-The seed creates exactly three curated applications per demo officer: (1) no documents uploaded / more information required, (2) two OCR-read files with income above the synthetic demo limit / not eligible, and (3) two OCR-read files with income within the synthetic demo limit / eligible. Each application is linked to its demo citizen, the matching department/service, and assigned officer. Uploaded evidence is visibly stamped as synthetic and runs through the real local OCR pipeline. The Rs 250,000 limit is for the hackathon walkthrough only and is not an official government rule. Re-running the command resets applications belonging to `demo-citizen1` through `demo-citizen9`; applications for other citizen accounts are left untouched. Demo accounts are verified for immediate sign-in, and the quick-login panel is rendered only in Django debug mode.
+The seed creates exactly three curated applications per demo officer: (1) no documents uploaded / more information required, (2) two OCR-read files with income above the synthetic demo limit / not eligible, and (3) two OCR-read files with income within the synthetic demo limit / eligible. Each application is linked to its demo citizen, the matching department/service, and assigned officer. Uploaded evidence is visibly stamped as synthetic and runs through the configured OCR pipeline. The Rs 250,000 limit is for the hackathon walkthrough only and is not an official government rule. Re-running the command resets applications belonging to `demo-citizen1` through `demo-citizen9`; applications for other citizen accounts are left untouched. Demo accounts are verified for immediate sign-in. When `SHOW_DEMO_LOGINS=true`, the hosted sign-in page also displays the separate demo Collector account; the real Collector credentials are never displayed there.
 
 ## Automated tests
 

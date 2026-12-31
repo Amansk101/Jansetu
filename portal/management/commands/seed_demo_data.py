@@ -73,6 +73,7 @@ class Command(BaseCommand):
             admin = User.objects.filter(role=User.Role.ADMIN, is_active=True).order_by('id').first()
             if admin is None:
                 raise CommandError('Create the production Collector account before seeding demo cases.')
+        self._seed_demo_collector()
         departments, officers, services, schemes = {}, [], [], []
         for config in OFFICER_CONFIG:
             name, code, description = config['department']
@@ -258,6 +259,22 @@ class Command(BaseCommand):
         admin.set_password('admin123')
         admin.save()
         return admin
+
+    def _seed_demo_collector(self):
+        """Create a separate, clearly named Collector account for the hosted demo."""
+        collector, _ = User.objects.update_or_create(
+            username='demo-collector',
+            defaults={
+                'first_name': 'Demo', 'last_name': 'Collector',
+                'email': 'collector-demo@example.test',
+                'district': 'South Goa (Demo)', 'role': User.Role.ADMIN,
+                'is_staff': True, 'is_superuser': False, 'is_active': True,
+                'email_verified': True, 'must_change_password': False,
+            },
+        )
+        collector.set_password('DemoCollector!2026')
+        collector.save()
+        return collector
 
     def _seed_ocr_document(self, application, citizen, index, document_name, income):
         """Create clearly fake text evidence and require a real OCR pass."""
