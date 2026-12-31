@@ -6,8 +6,6 @@ reportlab>=4.0
 psycopg[binary]>=3.2
 pytesseract>=0.3.13
 pdf2image>=1.17
-# PDF page rendering for OCR, without a separate Poppler install.
-PyMuPDF>=1.25,<2
 opencv-python-headless>=4.10
 # Production serving (Render): WSGI server, static files, DATABASE_URL parsing.
 gunicorn>=23.0

@@ -47,7 +47,10 @@ python -m venv .venv
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 Copy-Item .env.example .env
+python manage.py makemigrations portal
 python manage.py migrate
+$env:COLLECTOR_USERNAME="admin"; $env:COLLECTOR_PASSWORD="admin123"
+python manage.py create_collector
 python manage.py seed_demo_data
 python manage.py runserver
 ```
@@ -58,14 +61,14 @@ The default development configuration uses SQLite (`db.sqlite3`). To use Postgre
 
 ## Initial Administrator / District Collector
 
-JanSutra AI is designed around a single administrator — the Collector. For a local walkthrough, seed_demo_data creates the demo Collector account. To create a separate local account, use environment variables (never hardcode credentials):
+JanSutra AI is designed around a single administrator — the Collector. Create that account from environment variables (never hardcoded) with:
 
 ```powershell
-$env:COLLECTOR_USERNAME="collector"; $env:COLLECTOR_EMAIL="collector@example.test"; $env:COLLECTOR_PASSWORD="replace-with-a-strong-local-password"
+$env:COLLECTOR_USERNAME="admin"; $env:COLLECTOR_EMAIL="armaan.sk113@gmail.com"; $env:COLLECTOR_PASSWORD="admin123"
 python manage.py create_collector
 ```
 
-The command creates or updates the account with administrator rights. If a `COLLECTOR_*` variable is missing it exits with an error. Do not run the demo seeder after creating a non-demo Collector: it intentionally resets the local admin demo account to its documented sample password. The Collector can then sign in, update their profile/password, and create officer accounts from **Administration → Accounts**.
+The command creates or updates the account with administrator rights. If a `COLLECTOR_*` variable is missing it exits with an error. The Collector can then sign in, update their profile/password, and create officer accounts from **Administration → Accounts**.
 
 ## Officer account workflow
 
@@ -79,19 +82,16 @@ Officers cannot register themselves, create other officers, or change administra
 
 ## Demo accounts
 
-Run `python manage.py seed_demo_data` first with `DJANGO_DEBUG=True` (the default in .env.example). The command refuses to run with DJANGO_DEBUG=False, because it creates known sample passwords. On the sign-in page, the "Try a ready-made workspace" buttons fill the role, email and password for you. These credentials and all seeded case information are synthetic and for local demonstration only:
+Run `python manage.py seed_demo_data` first. All passwords are synthetic and for local demonstration only:
 
-| Role / demo story | Email entered at sign-in | Password |
+| Role | Username | Password |
 |---|---|---|
-| Administrator / Collector | `admin@example.test` (unless `COLLECTOR_EMAIL` is set) | `admin123` |
-| Revenue Officer - Revenue demo queue | `officer1@example.test` | `DemoOfficer!2026` |
-| Disaster Relief Officer - disaster demo queue | `officer2@example.test` | `DemoOfficer!2026` |
-| Welfare Scheme Officer - grant demo queue | `officer3@example.test` | `DemoOfficer!2026` |
-| Revenue citizen cases (demo-citizen1 through demo-citizen3) | citizen1@example.test through citizen3@example.test | `DemoCitizen!2026` |
-| Disaster citizen cases (demo-citizen4 through demo-citizen6) | citizen4@example.test through citizen6@example.test | `DemoCitizen!2026` |
-| Welfare citizen cases (demo-citizen7 through demo-citizen9) | citizen7@example.test through citizen9@example.test | `DemoCitizen!2026` |
+| Administrator | `admin` | `admin123` |
+| Officer | `demo-officer1` | `DemoOfficer!2026` |
+| Officer | `demo-officer2` | `DemoOfficer!2026` |
+| Citizen | `demo-citizen1` through `demo-citizen8` | `DemoCitizen!2026` |
 
-The seed creates exactly three curated applications per demo officer: (1) no documents uploaded / more information required, (2) two OCR-read files with income above the synthetic demo limit / not eligible, and (3) two OCR-read files with income within the synthetic demo limit / eligible. Each application is linked to its demo citizen, the matching department/service, and assigned officer. Uploaded evidence is visibly stamped as synthetic and runs through the real local OCR pipeline. The Rs 250,000 limit is for the hackathon walkthrough only and is not an official government rule. Re-running the command resets applications belonging to `demo-citizen1` through `demo-citizen9`; applications for other citizen accounts are left untouched. Demo accounts are verified for immediate sign-in, and the quick-login panel is rendered only in Django debug mode.
+Seed is safe to rerun: the known accounts, scheme, and sample applications are reused. The generated personal names and contact data are fabricated. Demo accounts are seeded with their email already verified and (for officers) no forced password change, so you can sign in immediately. Citizens who self-register through the sign-up form are active right away — no email verification step is required at account creation.
 
 ## Automated tests
 

@@ -52,10 +52,6 @@
           <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Processing</span>
         {% elif doc.ocr_status == 'failed' %}
           <span class="badge bg-danger"><i class="bi bi-x-octagon me-1"></i>OCR Failed</span>
-        {% elif doc.ocr_status == 'unsupported' %}
-          <span class="badge bg-danger"><i class="bi bi-file-earmark-x me-1"></i>Unsupported file</span>
-        {% elif doc.ocr_status == 'manual_review' or doc.ocr_status == 'no_text' %}
-          <span class="badge bg-warning text-dark"><i class="bi bi-eye me-1"></i>Manual review needed</span>
         {% elif doc.ocr_status == 'pending' %}
           <span class="badge bg-secondary"><i class="bi bi-clock me-1"></i>Pending OCR</span>
         {% elif doc.ocr_status == 'skipped' %}
