@@ -28,6 +28,8 @@ services:
         generateValue: true
       - key: DJANGO_DEBUG
         value: 'false'
+      - key: SHOW_DEMO_LOGINS
+        value: 'true'
       - key: SEED_HACKATHON_DEMO
         value: 'true'
       - key: DJANGO_ALLOWED_HOSTS

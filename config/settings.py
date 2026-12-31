@@ -9,6 +9,7 @@ except ImportError:
     pass
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-only-change-me-before-deployment')
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() == 'true'
+SHOW_DEMO_LOGINS = os.environ.get('SHOW_DEMO_LOGINS', 'false').lower() == 'true'
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost,.onrender.com').split(',') if h.strip()]
 # Render terminates TLS in front of the app, so trust its forwarded protocol header.
 # This lets Django build https:// links (emails, certificates) and use secure cookies.

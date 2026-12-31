@@ -165,7 +165,7 @@ def login_view(request):
             else:
                 messages.error(request, 'Email address or password was not recognized.')
     demo_logins = []
-    if settings.DEBUG and mode == 'login':
+    if (settings.DEBUG or settings.SHOW_DEMO_LOGINS) and mode == 'login':
         demo_credentials = {
             'admin': ('Administrator / Collector', 'admin123'),
             'demo-officer1': ('Revenue Officer', 'DemoOfficer!2026'),
@@ -181,6 +181,10 @@ def login_view(request):
             'demo-citizen8': ('Citizen — Welfare not eligible', 'DemoCitizen!2026'),
             'demo-citizen9': ('Citizen — Welfare eligible', 'DemoCitizen!2026'),
         }
+        if not settings.DEBUG:
+            # Never expose the real Render Collector credentials or suggest
+            # the local-only admin password on a public demo page.
+            demo_credentials.pop('admin', None)
         demo_users = User.objects.filter(username__in=demo_credentials, is_active=True)
         for account in demo_users:
             label, password = demo_credentials[account.username]
